@@ -212,6 +212,31 @@
     add({ url: url, type: type, kind: 'link', title: fallbackTitle, ext: extOf(u.pathname), mime: mimeOf(u) });
   }
 
+  // ---------- плеер YouTube: данные для панели записи ----------
+
+  // Файлы с YouTube скачать нельзя (см. background.js), поэтому для плеера собираем не адреса,
+  // а сведения о ролике — их достаточно, чтобы предложить запись воспроизведения.
+  function youtubeInfo() {
+    const host = location.hostname;
+    const looksLikeYouTube = /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === 'youtu.be' ||
+      !!document.getElementById('movie_player');
+    if (!looksLikeYouTube) return null;
+    const video = document.querySelector('#movie_player video');
+    const match = location.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{6,})/);
+    const named = document.querySelector('ytd-channel-name a, #owner ytd-channel-name, link[itemprop="name"], meta[itemprop="author"]');
+    const titled = document.querySelector('meta[property="og:title"], meta[name="title"]');
+    const title = ((titled && titled.getAttribute('content')) || document.title || '')
+      .replace(/\s*[-·|]\s*YouTube\s*$/i, '').trim();
+    return {
+      videoId: new URLSearchParams(location.search).get('v') || (match ? match[1] : ''),
+      title: title.slice(0, 200),
+      author: ((named && (named.getAttribute('content') || named.textContent)) || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+      durationSec: video && Number.isFinite(video.duration) ? Math.round(video.duration) : null,
+      width: video ? video.videoWidth : 0,
+      height: video ? video.videoHeight : 0
+    };
+  }
+
   // ---------- ресурсы, уже загруженные страницей (Performance API) ----------
 
   function addResources() {
@@ -345,6 +370,7 @@
   const result = {
     pageTitle: document.title || '',
     origin: location.origin,
+    youtube: window.top === window ? youtubeInfo() : null,
     items: items
   };
   // Запасной канал для фонового worker'а, если значение последнего выражения не вернётся
