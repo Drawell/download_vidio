@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Тестовая страница — Серия 5</title>
+  <meta property="og:title" content="OG: Трейлер">
+  <meta property="og:video" content="/media/og-trailer.mp4">
+</head>
+<body>
+  <h1>Серия 5</h1>
+
+  <!-- обычное видео с осмысленным именем в адресе -->
+  <video id="v-main" src="/media/episode-05.mp4" controls title="Серия 5"></video>
+
+  <!-- несколько <source> разных форматов -->
+  <video controls>
+    <source src="/media/alternate.webm" type="video/webm">
+    <source src="/media/alternate.mp4" type="video/mp4">
+  </video>
+
+  <!-- аудио -->
+  <audio src="/media/sound.mp3" controls></audio>
+
+  <!-- ссылки на файлы -->
+  <a href="/media/manual-download.mp4">Скачать ролик</a>
+  <a href="/media/index.mp4">generic link</a>
+  <a href="/files/document.pdf">не медиа</a>
+
+  <!-- ссылка на плейлист -->
+  <a href="/stream/master.m3u8">HLS</a>
+
+  <!-- файл, который сервер отдаёт только с Referer этой страницы -->
+  <a id="referer-link" href="/referer-protected/secret.mp4">Секретный файл</a>
+  <!-- то же на чужом источнике: повтор через страницу упрётся в CORS и должен просто сообщить об ошибке -->
+  <a id="cors-link" href="http://127.0.0.1:__CROSS_PORT__/cors-protected/secret.mp4">CORS-секрет</a>
+
+  <!-- видео в shadow DOM -->
+  <div id="shadow-host"></div>
+
+  <!-- фреймы: свой, чужой (другой порт) и about:blank с тем же источником -->
+  <iframe src="/frame.html" width="300" height="80"></iframe>
+  <iframe src="http://127.0.0.1:__CROSS_PORT__/cross.html" width="300" height="80"></iframe>
+  <iframe id="blank-frame" width="300" height="80"></iframe>
+
+  <script>
+    (async () => {
+      // blob-видео: страница сама скачивает файл и отдаёт плееру blob-адрес
+      const blob = await (await fetch('/media/blob-clip.mp4')).blob();
+      const vBlob = document.createElement('video');
+      vBlob.title = 'Ролик из blob';
+      vBlob.src = URL.createObjectURL(blob);
+      document.body.appendChild(vBlob);
+
+      // видео с потоком MediaSource — цельный файл из него не получить
+      const mse = document.createElement('video');
+      mse.src = URL.createObjectURL(new MediaSource());
+      document.body.appendChild(mse);
+
+      // аудио из data:-адреса
+      const dataAudio = document.createElement('audio');
+      dataAudio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+      document.body.appendChild(dataAudio);
+
+      // видео в открытом shadow root
+      const root = document.getElementById('shadow-host').attachShadow({ mode: 'open' });
+      root.innerHTML = '<video src="/media/shadow-video.mp4"></video>';
+
+      // аудио внутри about:blank-фрейма
+      const blank = document.getElementById('blank-frame').contentDocument;
+      blank.write('<audio src="/media/blank-audio.mp3"></audio>');
+      blank.close();
+
+      // ресурсы потока, как у HLS-плеера: плейлист, ts-сегменты и fMP4-сегменты.
+      // Тела ответов читаются: браузер вносит запрос в resource timing только после его завершения.
+      const get = (url) => fetch(url).then((r) => r.arrayBuffer());
+      await get('/stream/master.m3u8');
+      for (let i = 0; i < 10; i++) {
+        await get('/stream/seg-' + i + '.ts');
+        await get('/stream/fmp4-' + i + '.mp4');
+      }
+      // отдельные mp3 в одной папке без плейлиста — это НЕ сегменты
+      for (let i = 0; i < 10; i++) await get('/music/track-' + i + '.mp3');
+
+      window.__fixturesReady = true;
+    })();
+  </script>
+</body>
+</html>
